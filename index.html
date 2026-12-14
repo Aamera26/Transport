@@ -467,6 +467,16 @@ input[type=checkbox]{accent-color:var(--accent);width:17px;height:17px;padding:0
   .print-only{display:block;margin-bottom:8px}
   .tag{border:1px solid #999;background:#fff!important;color:#000!important}
 }
+
+/* password eye */
+.pw{position:relative;display:block;width:100%}
+.pw input{padding-right:42px}
+.pw .eye{position:absolute;right:2px;top:0;bottom:0;width:38px;display:grid;place-items:center;background:none;border:0;color:var(--muted);cursor:pointer;border-radius:6px}
+.pw .eye:hover{color:var(--fg)}
+.pw .eye svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.pw .eye .off{display:none}
+.pw .eye[aria-pressed="true"] .on{display:none}
+.pw .eye[aria-pressed="true"] .off{display:inline}
 </style>
 
 <div class="app">
@@ -576,6 +586,12 @@ function dmy4(d){var p=d.split('-');return p[2]+'-'+p[1]+'-'+p[0]}
 function lastDay(m){var p=m.split('-'),d=new Date(+p[0],+p[1],0).getDate();return m+'-'+String(d).padStart(2,'0')}
 function shipsIn(m){return S.ships.filter(function(s){return s.date.slice(0,7)===m&&(isAdmin()||(!!me&&s.by===me.id))}).sort(function(a,b){return a.date<b.date?-1:a.date>b.date?1:0})}
 function billShips(m){return shipsIn(m).filter(function(s){return s.freight!=='topay'})}
+function partyInfo(name){
+  var n=(name||'').trim().toLowerCase(),o={phone:'',gst:''};if(!n)return o;
+  var recs=S.ships.map(function(x){return{n:x.consignee,p:x.consigneePhone,g:x.consigneeGst}}).concat(S.disp.map(function(x){return{n:x.party,p:x.consigneePhone||x.phone,g:x.consigneeGst}}));
+  for(var i=recs.length-1;i>=0;i--){var r=recs[i];if((r.n||'').trim().toLowerCase()!==n)continue;if(!o.phone&&r.p)o.phone=r.p;if(!o.gst&&r.g)o.gst=r.g;if(o.phone&&o.gst)break}
+  return o;
+}
 function coInfo(name){var n=(name||'').trim().toLowerCase(),u=users.filter(function(x){return x.role==='company'&&(x.org||'').trim().toLowerCase()===n})[0];return{phone:u&&u.phone||'',gst:u&&u.gst||''}}
 function lrLines(lines,total,qtyTxt){
   if(lines&&lines.length){
@@ -637,7 +653,7 @@ function vDashboard(){
 
 /* ---------- Booking ---------- */
 var draft=newDraft();
-function newDraft(){return{date:TODAY,lr:'',lrTouched:false,village:'',vehicle:'',driver:'',freight:'paid',consigneePhone:'',consigneeGst:'',invoice:'',consignor:'',consignee:'',from:S.from||'Akola',to:'Latur',basis:'Latur|town',lines:[{pack:1,qty:50,rate:125}],weight:'',wTouched:false,override:''}}
+function newDraft(){return{date:TODAY,lr:'',lrTouched:false,village:'',vehicle:'',driver:'',freight:'',consigneePhone:'',consigneeGst:'',invoice:'',consignor:'',consignee:'',from:S.from||'Akola',to:'Latur',basis:'Latur|town',lines:[{pack:1,qty:50,rate:125}],weight:'',wTouched:false,override:''}}
 function basisRate(basis,pack){if(basis==='custom')return '';var p=basis.split('|'),r=S.rates[p[0]];if(!r)return '';return pack==='bulk'?r.ton:r[p[1]][pack]}
 function autoWeight(){if(draft.wTouched)return;draft.weight=round2(sum(draft.lines,function(l){var q=+l.qty||0;return l.pack==='bulk'?q*1000:q*PK_W[l.pack]}))||''}
 function draftShip(){var s={lines:draft.lines.filter(function(l){return +l.qty>0}).map(function(l){return{pack:l.pack,qty:+l.qty,rate:l.rate===''?'':+l.rate}}),override:draft.override===''?null:+draft.override};s.amount=amt(s);return s}
@@ -658,7 +674,7 @@ function linesHtml(){
 function previewHtml(){
   var s=draftShip(),pk=sum(s.lines.filter(function(l){return l.pack!=='bulk'}),function(l){return l.qty});
   return '<h2>Bill line preview</h2><div class="big">'+inr(s.amount)+'</div><p>'+esc(breakdown(s.lines))+'</p><p>Qty '+qtyText(s)+' · Wt '+(draft.weight===''?'—':num2(+draft.weight)+' kg')+'</p>'+
-    (s.override!=null?'<p>Amount typed in by you replaces the computed '+inr(sum(s.lines,lineAmt))+'.</p>':'')+(draft.freight==='topay'?'<p>To pay: freight is printed on the LR and left out of the monthly bill.</p>':'<p>Paid: the LR shows only PAID and goes into the monthly bill.</p>');
+    (s.override!=null?'<p>Amount typed in by you replaces the computed '+inr(sum(s.lines,lineAmt))+'.</p>':'')+(draft.freight==='topay'?'<p>To pay: freight is printed on the LR and left out of the monthly bill.</p>':draft.freight==='paid'?'<p>Paid: the LR shows only PAID and goes into the monthly bill.</p>':'<p>Select Paid or To pay before saving.</p>');
 }
 function uniq(list){var o={};list.forEach(function(x){if(x)o[x]=1});return Object.keys(o).sort()}
 function parseLr(x){var m=/^(.*?)(\d+)$/.exec(String(x||'').trim());return m?{p:m[1],n:+m[2],w:m[2].length}:null}
@@ -692,7 +708,7 @@ function vBook(){
     '<label>From<input type="text" data-f="from" value="'+esc(draft.from)+'"></label>'+
     '<label>To (town)<input type="text" data-f="to" list="dl-to" value="'+esc(draft.to)+'" required></label>'+
     '<label>Village<input type="text" data-f="village" list="dl-vil" value="'+esc(draft.village)+'" placeholder="Optional"></label>'+
-    '<label>Freight<select data-f="freight"><option value="paid"'+(draft.freight!=='topay'?' selected':'')+'>Paid (company pays)</option><option value="topay"'+(draft.freight==='topay'?' selected':'')+'>To pay (party pays)</option></select></label>'+
+    '<label>Material freight (select)<select data-f="freight" required><option value=""'+(draft.freight?'':' selected')+' disabled>Select Paid or To pay</option><option value="paid"'+(draft.freight==='paid'?' selected':'')+'>Paid (company pays)</option><option value="topay"'+(draft.freight==='topay'?' selected':'')+'>To pay (party pays)</option></select></label>'+
     '<label>Vehicle no.<input type="text" data-f="vehicle" value="'+esc(draft.vehicle)+'" placeholder="e.g. MH 30 AB 1234"></label>'+
     '<label>Driver name / phone<input type="text" data-f="driver" value="'+esc(draft.driver)+'"></label>'+
     '<label>Rate basis<select id="f-basis">'+basisOptions()+'</select></label>'+
@@ -711,11 +727,20 @@ function vBook(){
 function bindBook(){
   var $=function(id){return document.getElementById(id)},form=$('bf');
   function upd(){$('pv').innerHTML=previewHtml()}
+  function fillParty(){
+    var info=partyInfo(draft.consignee),ph=form.querySelector('[data-f="consigneePhone"]'),gs=form.querySelector('[data-f="consigneeGst"]');
+    if(info.phone||info.gst){
+      if(!draft.consigneePhone||draft.pAuto){draft.consigneePhone=info.phone;ph.value=info.phone}
+      if(!draft.consigneeGst||draft.pAuto){draft.consigneeGst=info.gst;gs.value=info.gst}
+      draft.pAuto=true;
+    }else if(draft.pAuto){draft.consigneePhone='';draft.consigneeGst='';ph.value='';gs.value='';draft.pAuto=false}
+  }
+  form.addEventListener('change',function(e){if(e.target.dataset&&e.target.dataset.f==='consignee'){draft.consignee=e.target.value;fillParty()}});
   function setWeightInput(){autoWeight();var w=form.querySelector('[data-f="weight"]');if(w)w.value=draft.weight}
   function relines(){$('lines').innerHTML=linesHtml()}
   form.addEventListener('input',function(e){
     var t=e.target;
-    if(t.dataset.f){draft[t.dataset.f]=t.value;if(t.dataset.f==='lr')draft.lrTouched=t.value.trim()!=='';if(t.dataset.f==='weight')draft.wTouched=t.value!=='';if(t.dataset.f==='weight'&&t.value==='')setWeightInput();upd();return}
+    if(t.dataset.f){draft[t.dataset.f]=t.value;if(t.dataset.f==='consignee')fillParty();if(t.dataset.f==='consigneePhone'||t.dataset.f==='consigneeGst')draft.pAuto=false;if(t.dataset.f==='lr')draft.lrTouched=t.value.trim()!=='';if(t.dataset.f==='weight')draft.wTouched=t.value!=='';if(t.dataset.f==='weight'&&t.value==='')setWeightInput();upd();return}
     var i=+t.dataset.i;
     if(t.classList.contains('l-qty')){draft.lines[i].qty=t.value;setWeightInput();upd()}
     if(t.classList.contains('l-rate')){draft.lines[i].rate=t.value;upd()}
@@ -733,7 +758,7 @@ function bindBook(){
   form.onsubmit=function(e){
     e.preventDefault();var c=draftShip();
     if(!draft.date||!draft.to.trim())return toast('Enter a date and a destination.');
-    if(!draft.consignor.trim())return toast('Select the company.');if(!draft.consignee.trim())return toast('Enter the consignee (party).');
+    if(!draft.freight)return toast('Select whether the material is Paid or To pay.');if(!draft.consignor.trim())return toast('Select the company.');if(!draft.consignee.trim())return toast('Enter the consignee (party).');
     if(!c.lines.length)return toast('Add at least one line with a quantity.');
     if(!(c.amount>0))return toast('Enter a rate on each line, or an amount override.');
     var lrNo=draft.lr.trim()||nextLr();
@@ -1535,4 +1560,21 @@ render();
 })();
 </script>
 
+<script>
+(function(){
+  var EYE='<svg viewBox="0 0 24 24" aria-hidden="true"><path class="on" d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle class="on" cx="12" cy="12" r="3"/><path class="off" d="M17.9 17.9A10.9 10.9 0 0 1 12 19C5 19 1 12 1 12a18 18 0 0 1 5.1-5.9M9.9 5.1A10.4 10.4 0 0 1 12 5c7 0 11 7 11 7a18 18 0 0 1-2.2 3.2M1 1l22 22"/></svg>';
+  function wrap(){
+    [].forEach.call(document.querySelectorAll('input[type="password"]'),function(i){
+      if(i.parentNode.classList&&i.parentNode.classList.contains('pw'))return;
+      var w=document.createElement('span');w.className='pw';
+      i.parentNode.insertBefore(w,i);w.appendChild(i);
+      var b=document.createElement('button');b.type='button';b.className='eye';b.setAttribute('aria-label','Show password');b.setAttribute('aria-pressed','false');b.innerHTML=EYE;
+      b.onclick=function(e){e.preventDefault();var show=i.type==='password';i.type=show?'text':'password';b.setAttribute('aria-pressed',show);b.setAttribute('aria-label',show?'Hide password':'Show password');i.focus()};
+      w.appendChild(b);
+    });
+  }
+  var t;new MutationObserver(function(){clearTimeout(t);t=setTimeout(wrap,0)}).observe(document.body,{childList:true,subtree:true});
+  wrap();
+})();
+</script>
 </body></html>
